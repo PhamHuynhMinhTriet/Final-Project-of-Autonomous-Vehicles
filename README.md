@@ -70,3 +70,28 @@ flowchart LR
 ```
 
 The repository contains a curated final implementation rather than the entire development workspace. Original planning and smoothing scripts are included. The original FBX map-generation source and final trajectory correction have not been independently reproduced. The mapping verification code was added after the experiments. No real-vehicle safety certification or clean-machine reproduction is claimed.
+
+## Minimal runnable source set
+
+The final controller is kept as two separate configurations. The files below are the runtime dependencies; keep them together in the same `scripts/` directory because the Python modules import one another:
+
+- `track3_controller_v848.py` — shared V848 controller and safety logic.
+- `track3_acquisition_stage1_v848.py` — validated startup/acquisition manoeuvre.
+- `track3_full_lap_v848.py` — fastest-lap path-following controller.
+- `track3_full_lap_v848_10laps_stable.py` — 10-lap endurance controller.
+- `track3_integrated_controller_v848.py` — Test 2 entry point.
+- `track3_integrated_controller_v848_10laps_stable.py` — Test 1 entry point.
+- `run_track3_v848_10laps_stable.py` — Test 1 runner and ROS bag recorder.
+- `track3_race_timer_v76.py` — Test 2 timer and result logger.
+- `track3_rosbag_path_publisher_v848.py` — publishes the final path for ROS bag capture.
+
+Offline project code retained:
+
+- `mapping/verify_planning_grid.py` — checks the archived planning-grid arrays against the occupancy map.
+- `path_planning/track3_fbx_dijkstra_full.py` — full Dijkstra route planner.
+- `path_smoothing/track3_fbx_smoothing.py` — PCHIP closed-loop path smoothing.
+- `path_smoothing/track3_velocity_profile.py` — generates a baseline velocity profile from the supplied optimized loop.
+
+The AutoDRIVE Unity simulator and official `autodrive_f1tenth` ROS 2 bridge are external prerequisites and must be installed separately. This repository does not include an incomplete duplicate of that bridge package.
+
+Python library dependencies are listed in [requirements.txt](requirements.txt). ROS 2 packages such as `rclpy`, `tf2_ros`, Nav2 and the ROS message packages must come from the ROS 2 Humble installation.

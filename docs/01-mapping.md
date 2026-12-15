@@ -12,12 +12,14 @@ and an inflation radius of 0.25 m.
 - [Map configuration](../maps/Track3_FBX_Map_candidate.yaml)
 - [Planning grid](../maps/Track3_FBX_Planning_Grid.npz)
 - [Loop grid](../maps/Track3_FBX_Planning_Loop.npz)
-- [Grid reconstruction code](../mapping/rebuild_planning_grid.py)
+- [Planning-grid consistency check](../mapping/verify_planning_grid.py)
 - [Verification results](../results/grid_reconstruction_check.txt)
 
-The reconstructed clearance array and safe-cell masks match
-the archived planning grids exactly.
+The verification script recomputes the Euclidean distance
+transform from the archived occupancy image and checks that
+the resulting clearance and free-cell masks match the stored
+planning-grid arrays exactly.
 
-The original FBX-to-occupancy-image generator was not recovered.
-The reconstruction utility was added after the experiments
-and verifies occupancy-grid processing, not FBX rasterization.
+The original FBX-to-occupancy-image generator is not included.
+This script verifies the archived map/grid processing; it does
+not regenerate the map from the FBX model.

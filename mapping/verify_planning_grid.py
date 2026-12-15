@@ -22,4 +22,4 @@ with np.load(maps / "Track3_FBX_Planning_Loop.npz") as g:
 
 print("Total cells:", free.size)
 print("Safe cells:", free.sum())
-print("PLANNING GRID RECONSTRUCTION: PASS")
+print("PLANNING GRID CONSISTENCY CHECK: PASS")
