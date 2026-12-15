@@ -1,67 +1,103 @@
 # AutoDRIVE F1TENTH — Track 3 Autonomous Racing
 
-ROS 2 Humble + AutoDRIVE Unity simulator. This repository is organized around the four assessed technical parts: Mapping, Path Planning, Path Smoothing, and Control.
+## Project Description
 
-## Assessment structure
+This final project presents a complete autonomous racing workflow for a single F1TENTH vehicle in the AutoDRIVE simulator using ROS 2 Humble. A saved Track 3 map is used to plan an outer-circuit trajectory with Dijkstra, smooth it with PCHIP, assign waypoint velocities, and track the final closed trajectory using Pure Pursuit steering and feedforward speed control with PID correction.
 
-| Part | Main source / evidence |
-|---|---|
-| Mapping (10) | `maps/`, `mapping/verify_planning_grid.py`, [mapping notes](docs/01-mapping.md) |
-| Path Planning (10) | `path_planning/track3_fbx_dijkstra_full.py`, [planning notes](docs/02-path-planning.md) |
-| Path Smoothing (10) | `path_smoothing/track3_fbx_smoothing.py`, `path_smoothing/track3_velocity_profile.py`, [smoothing notes](docs/03-path-smoothing.md) |
-| Control (10) | ROS 2 PID v5.2 package in `controller/f1tenth_pid_controller/`, [control notes](docs/04-control.md) |
+![Track 3 global trajectory](figures/Track3_FBX_Dijkstra_Full_Preview.png)
 
-## Controller and the two tests
+## Learning Objectives
 
-The project uses one PID v5.2 controller with a configurable lap limit:
+- Interpret an occupancy map and verify its planning grid.
+- Plan a full outer lap using Dijkstra, a virtual wall and intermediate checkpoints.
+- Smooth the trajectory and evaluate curvature, clearance and speed limits.
+- Follow the final trajectory using ROS 2 pose feedback and autonomous control.
+- Measure lap times and record ROS bag evidence.
 
-- **Test 1 — endurance:** launch with `max_laps:=10`. The controller records each lap time, tracks the best lap, and publishes zero commands after lap 10.
-- **Test 2 — fastest lap:** launch the same controller with `max_laps:=1`. It stops after one completed lap; use the recorded lap time as the single-lap result.
+## Prerequisites
 
-This keeps one controller implementation instead of maintaining two large, duplicated controller codebases. The default remains 10 laps.
+- Ubuntu 22.04, ROS 2 Humble and Python 3.
+- AutoDRIVE simulator and working `autodrive_f1tenth` bridge.
+- Workspace at `~/autodrive_ws` with its Python virtual environment.
+- Python dependencies listed in [requirements.txt](requirements.txt).
 
-## Demonstration and recorded data
+## Table of Contents
+
+| Section | Tutorial | Assessment |
+|---|---|---:|
+| 1 | [Mapping and grid verification](docs/01-mapping.md) | 10 |
+| 2 | [Global path planning — Dijkstra](docs/02-path-planning.md) | 10 |
+| 3 | [Path smoothing and velocity profile](docs/03-path-smoothing.md) | 10 |
+| 4 | [Autonomous control — Pure Pursuit + PID](docs/04-control.md) | 10 |
+| 5 | [Recording and replaying ROS bags](docs/05-rosbag.md) | 10 |
+| 6 | [Installation and step-by-step execution](docs/06-runbook.md) | — |
+
+# 1. Project Workflow
+
+```text
+Saved Track 3 occupancy map (.pgm + .yaml)
+    -> Planning grid (.npz) + virtual wall
+    -> Dijkstra through nine checkpoints (693 raw points)
+    -> PCHIP smoothing (753 points)
+    -> Supplied optimized loop
+    -> Velocity profile / supplied corrected trajectory (714 points)
+    -> Pure Pursuit steering + feedforward/PID speed control
+    -> Lap timing, video and ROS bag
+```
+
+The planning and smoothing scripts run offline. During racing, the controller reads the final corrected CSV and does not need the planner to run continuously.
+
+# 2. Demonstration and Recorded Data
+
+| Test | Goal | Controller configuration |
+|---|---|---|
+| Test 1 — Endurance | 10 laps without collision | `max_laps:=10` |
+| Test 2 — Fastest lap | Measure and minimize lap time | `max_laps:=1` for single-lap timing |
 
 - [Project demonstration video](https://youtu.be/O_Qx3UI3dBI)
 - [ROS bag recordings — Google Drive](https://drive.google.com/drive/u/2/folders/1F7oqfcxfNYQXqNkDvdumoMUDKBw46IeZ)
 
-The ROS bag folder is the location for the actual `.db3` and `metadata.yaml` files. See [ROS bag instructions](docs/05-rosbag.md).
+The one-lap setting changes only the stopping condition; it is not a faster controller by itself. Use the actual video and recorded data to verify collision-free laps and measured times. No unverified lap times are reported here.
 
-## Main project data
-
-- Occupancy map: `maps/Track3_FBX_Map_candidate.pgm` and `.yaml`
-- Planning grids: `maps/Track3_FBX_Planning_Grid.npz`, `maps/Track3_FBX_Planning_Loop.npz`
-- Raw Dijkstra loop: `waypoints/Track3_FBX_Dijkstra_Full_Raw.csv`
-- Smoothed loop: `waypoints/Track3_FBX_Smoothed_Loop.csv`
-- Optimized loop: `waypoints/Track3_FBX_Optimized_Loop.csv`
-- Final controller trajectory: `waypoints/Track3_FBX_Corrected_Velocity_Profile.csv`
-
-## Reproduction
-
-See [the runbook](docs/06-runbook.md) for installation, build, launch, test, and rosbag commands.
-
-Python dependencies for the offline planning/smoothing scripts are in [requirements.txt](requirements.txt). ROS 2 and the official AutoDRIVE bridge are external prerequisites.
-
-## Important scope notes
-
-- The repository contains the generated occupancy map and a planning-grid consistency checker. The original FBX-to-occupancy-map/SLAM generation source is not currently included; the checker does not replace that source.
-- The final corrected trajectory CSV is supplied as an artifact. The script that generated the intermediate optimized loop and the final correction is not included.
-- The PID v5.2 controller uses TF/IPS/IMU-derived pose and does not subscribe to a simulator collision-event topic. Collision-free performance must be supported by the simulator video/ground-truth evidence, not inferred from controller logs alone.
-- The code has not been independently rebuilt and tested on a clean machine after packaging.
-
-## Repository layout
+# 3. Repository Structure
 
 ```text
-mapping/                         map-grid verification
-maps/                            occupancy map and planning grids
-path_planning/                   Dijkstra global planner
-path_smoothing/                  PCHIP smoothing and velocity profile
-controller/f1tenth_pid_controller/
-  f1tenth_pid_controller/        PID node and TF broadcaster
-  config/                        PID v5.2 parameters
-  launch/                        ROS 2 launch file
-waypoints/                       raw, smoothed and final paths
-figures/                         path visualizations
-docs/                            explanations and runbook
-results/                         map/path verification outputs
+.
+├── maps/                       # Occupancy map and planning grids
+├── mapping/                    # Map/grid consistency checker
+├── path_planning/              # Dijkstra global planner
+├── path_smoothing/             # PCHIP and baseline velocity profile
+├── waypoints/                  # Raw, smoothed, optimized and final CSVs
+├── controller/
+│   └── f1tenth_pid_controller/  # ROS 2 Python package
+│       ├── f1tenth_pid_controller/ # Controller and optional TF broadcaster
+│       ├── config/             # PID v5.2 YAML
+│       └── launch/             # ROS 2 launch file
+├── config/                     # RViz configuration
+├── figures/                    # Route previews
+├── results/                    # Map and trajectory statistics
+├── docs/                       # Step-by-step tutorials
+└── requirements.txt            # Offline Python dependencies
 ```
+
+# 4. Results and Scope
+
+| Artifact | Result |
+|---|---|
+| Occupancy grid | 237 × 382 cells, 0.05 m resolution |
+| Grid check | [PASS](results/grid_reconstruction_check.txt) |
+| Raw Dijkstra path | 693 points, 38.639 m |
+| Smoothed path | 753 points, 37.616 m |
+| Final closed loop | [714 points, 35.677 m](results/path_statistics.json) |
+
+The saved FBX-derived map and planning assets were retained from the Track 3 reference project. The original FBX-to-map/SLAM generation source and the utilities producing the intermediate optimized loop and final correction are not included. The supplied PID v5.2 source uses pose feedback, not LiDAR collision avoidance. The packaged repository and single-lap mode have not been independently rebuilt and tested.
+
+## Technical References
+
+- [Tutorial 3 — Generating a 2D Map with SLAM Toolbox](https://github.com/nabihandres/AUTODRIVE/blob/main/Tutorial%203%3A%20Simultaneous%20Localization%20and%20Maping.md)
+- [Tutorial 5 — Global Path Planning with the Base Repository](https://github.com/VanegasMaykoll/AUTODRIVE/blob/main/Tutorial%205%3A%20Global%20Path%20Planning%20with%20the%20Base%20Repository.md)
+- [Instructor's Global Planner base repository](https://github.com/widegonz/Global_Planner)
+- [Reference F1TENTH PID controller](https://github.com/shirleyesquibel53/f1tenth_pid_controller)
+- [AutoDRIVE custom maps](https://github.com/shirleyesquibel53/autodrive-custom-maps)
+- [Track 3 reference project — map and planning assets](https://github.com/thangtran07072004-blip/AutoDRIVE-Track3-Autonomous-Racing-Final-2026)
+- [ROS 2 Humble documentation](https://docs.ros.org/en/humble/)

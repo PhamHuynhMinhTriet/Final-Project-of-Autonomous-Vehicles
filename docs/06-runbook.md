@@ -1,150 +1,150 @@
-# 6. Runbook — Track 3 PID v5.2
+# 6. Installation and Running the Project
+
+[Project home](../README.md)
 
 ## Prerequisites
 
-- Ubuntu 22.04 and ROS 2 Humble.
-- AutoDRIVE Unity Track 3 simulator.
-- The official `autodrive_f1tenth` ROS 2 bridge installed in `~/autodrive_ws`.
-- Python dependencies from the repository's `requirements.txt`.
+Ubuntu 22.04, ROS 2 Humble, a working AutoDRIVE Track 3 simulator and bridge, and the existing `~/autodrive_ws/venv` environment. These instructions follow the tutorial's terminal-by-terminal format and use the project's actual file names.
 
-The repository is expected at:
+# 1. Install the Project
 
-```text
-~/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles
+## 1.1. Clone and Prepare Data
+
+If the repository is not already cloned:
+
+```bash
+cd ~/autodrive_ws/src
+git clone https://github.com/PhamHuynhMinhTriet/Final-Project-of-Autonomous-Vehicles.git
 ```
-
-## 1. Install project data and build the PID package
 
 ```bash
 cd ~/autodrive_ws
 PROJECT_ROOT="$HOME/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles"
-
 mkdir -p maps waypoints
 cp -rn "$PROJECT_ROOT/maps/." maps/
 cp -rn "$PROJECT_ROOT/waypoints/." waypoints/
+```
 
+The copy commands preserve existing files. If older files already exist in the workspace, compare them against the repository before generating a new path. The offline scripts expect the workspace paths above.
+
+## 1.2. Install Python Dependencies and Build
+
+```bash
 source /opt/ros/humble/setup.bash
 source ~/autodrive_ws/venv/bin/activate
 python3 -m pip install -r "$PROJECT_ROOT/requirements.txt"
+cd ~/autodrive_ws
+colcon list | grep f1tenth_pid_controller
+```
 
-colcon build --packages-select f1tenth_pid_controller
-source ~/autodrive_ws/install/setup.bash
+Keep only one discoverable copy of the controller package in the workspace. If a previous package is already installed or linked in src, resolve that duplication before building; do not delete your working copy blindly.
+
+```bash
+colcon build --packages-select f1tenth_pid_controller --symlink-install
+source install/setup.bash
 ros2 pkg executables f1tenth_pid_controller
 ```
 
-Colcon discovers the ROS package at `controller/f1tenth_pid_controller/package.xml` inside the repository.
-
-## 2. Start Unity and the official ROS bridge
-
-Open the Track 3 Unity simulator and press Play.
-
-In a terminal:
+## 1.3. Prepare Every ROS Terminal
 
 ```bash
+cd ~/autodrive_ws
 source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/install/setup.bash
-ros2 run autodrive_f1tenth autodrive_incoming_bridge
-```
-
-In a second terminal:
-
-```bash
-source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/install/setup.bash
-ros2 run autodrive_f1tenth autodrive_outgoing_bridge
-```
-
-## 3. Start the Track 3 TF broadcaster
-
-In another terminal:
-
-```bash
-source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/install/setup.bash
-ros2 run f1tenth_pid_controller track3_tf_broadcaster
-```
-
-Check that the transform exists before starting the car:
-
-```bash
-timeout 5s ros2 run tf2_ros tf2_echo map f1tenth_1
-```
-
-## 4. Test 1 — 10 laps without collision
-
-Start the ROS bag recorder first in a separate terminal if you need a new recording (see [ROS bag instructions](05-rosbag.md)).
-
-In the controller terminal:
-
-```bash
-source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/venv/bin/activate
-source ~/autodrive_ws/install/setup.bash
-
+source venv/bin/activate
+source install/setup.bash
+export ROS_DOMAIN_ID=22
+export ROS_LOCALHOST_ONLY=1
 PROJECT_ROOT="$HOME/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles"
-
-ros2 launch f1tenth_pid_controller pid_control_launch.py \
-  params_file:="$PROJECT_ROOT/controller/f1tenth_pid_controller/config/pid_track3_v5_2.yaml" \
-  waypoints_csv_path:="$HOME/autodrive_ws/waypoints/Track3_FBX_Corrected_Velocity_Profile.csv" \
-  max_laps:=10
 ```
 
-The node logs each completed lap and the best lap. After 10 laps it publishes zero throttle and steering commands.
+Run this setup in every terminal before the commands below.
 
-## 5. Test 2 — fastest single lap
+# 2. Option A — Offline Planning (No Simulator Required)
 
-Reset Unity to the same starting pose. Use the same controller with a one-lap limit:
-
-```bash
-source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/venv/bin/activate
-source ~/autodrive_ws/install/setup.bash
-
-PROJECT_ROOT="$HOME/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles"
-
-ros2 launch f1tenth_pid_controller pid_control_launch.py \
-  params_file:="$PROJECT_ROOT/controller/f1tenth_pid_controller/config/pid_track3_v5_2.yaml" \
-  waypoints_csv_path:="$HOME/autodrive_ws/waypoints/Track3_FBX_Corrected_Velocity_Profile.csv" \
-  max_laps:=1
-```
-
-Record the completed lap time from the controller log and the video. The one-lap mode is parameterized in code but must be run in the simulator to produce its own verified result.
-
-## 6. Record ROS bag
-
-Start this in a separate terminal after the bridges are publishing and before the controller starts:
+Use the saved maps to reproduce the available intermediate steps:
 
 ```bash
-source /opt/ros/humble/setup.bash
-ros2 bag record -o ~/autodrive_ws/track3_test1 \
-  /tf /tf_static \
-  /autodrive/f1tenth_1/ips \
-  /autodrive/f1tenth_1/imu \
-  /autodrive/f1tenth_1/lidar \
-  /autodrive/f1tenth_1/steering_command \
-  /autodrive/f1tenth_1/throttle_command
-```
-
-Press Ctrl+C after the run. Keep `metadata.yaml` and the `.db3` file together when sharing the bag.
-
-## 7. Offline planning and smoothing
-
-Run from `~/autodrive_ws` after installing the Python requirements:
-
-```bash
-PROJECT_ROOT="$HOME/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles"
 python3 "$PROJECT_ROOT/mapping/verify_planning_grid.py"
 python3 "$PROJECT_ROOT/path_planning/track3_fbx_dijkstra_full.py"
 python3 "$PROJECT_ROOT/path_smoothing/track3_fbx_smoothing.py"
 python3 "$PROJECT_ROOT/path_smoothing/track3_velocity_profile.py"
 ```
 
-The velocity-profile script reads the supplied optimized loop. The final corrected controller CSV is retained as a supplied artifact.
+The last script consumes the supplied optimized CSV. The final corrected CSV is supplied and is not regenerated by these commands. See [Mapping](01-mapping.md), [Planning](02-path-planning.md) and [Smoothing](03-path-smoothing.md) for the details.
 
-## Important
+# 3. Option B — Autonomous Racing
 
-- Run only one controller instance at a time.
-- Reset the simulator to the same spawn before each test.
-- Confirm that IPS, IMU, TF and the waypoint CSV are available before enabling motion.
-- This PID controller uses pose feedback and does not implement LiDAR collision avoidance. Collision-free completion must be confirmed visually/in simulator ground truth.
-- The original FBX-to-map generation source is still missing from this repository.
+## 3.1. Simulator
+
+Open one AutoDRIVE simulator instance and select Track 3. Keep the vehicle in Manual mode while setting up. Reset to the same spawn pose before each run.
+
+## 3.2. Terminal 1 — Start the Bridge
+
+```bash
+ros2 launch autodrive_f1tenth simulator_bringup_headless.launch.py
+```
+
+## 3.3. Terminal 2 — Verify Vehicle TF
+
+```bash
+timeout 5s ros2 run tf2_ros tf2_echo map f1tenth_1
+```
+
+If the bridge already publishes fresh transforms, do not start another broadcaster. Only if the native transform is absent, and IPS/IMU are available, use the optional node:
+
+```bash
+ros2 run f1tenth_pid_controller track3_tf_broadcaster
+```
+
+Verify TF again in a different terminal.
+
+## 3.4. Terminal 3 — Start ROS Bag Recording
+
+Follow the [ROS bag tutorial](05-rosbag.md) before launching the controller if a new recording is needed.
+
+## 3.5. Terminal 4 — Test 1: Endurance
+
+```bash
+ros2 launch f1tenth_pid_controller pid_control_launch.py \
+  params_file:="$PROJECT_ROOT/controller/f1tenth_pid_controller/config/pid_track3_v5_2.yaml" \
+  waypoints_csv_path:="$PROJECT_ROOT/waypoints/Track3_FBX_Corrected_Velocity_Profile.csv" \
+  max_laps:=10
+```
+
+Enable autonomous mode in the simulator when ready. The controller logs each completed lap and tracks the best time internally. It publishes zero steering and throttle when the configured lap count is reached.
+
+## 3.6. Test 2: Single-Lap Timing
+
+Stop the previous controller, reset the simulator and launch:
+
+```bash
+ros2 launch f1tenth_pid_controller pid_control_launch.py \
+  params_file:="$PROJECT_ROOT/controller/f1tenth_pid_controller/config/pid_track3_v5_2.yaml" \
+  waypoints_csv_path:="$PROJECT_ROOT/waypoints/Track3_FBX_Corrected_Velocity_Profile.csv" \
+  max_laps:=1
+```
+
+Use the same baseline parameters for timing. A faster configuration would require separate tuning and validation. This mode has not been independently rerun after packaging.
+
+# 4. Common Problems
+
+| Symptom | Check |
+|---|---|
+| Package not found | Source ROS 2 and workspace; verify build and package discovery |
+| No transform | Bridge, TF frames, matching ROS domain and timestamps |
+| Stale TF | Actual pose frequency and bridge performance |
+| CSV not found | Absolute `waypoints_csv_path` and correct file |
+| Controller starts but vehicle does not move | Valid pose, CSV and autonomous mode |
+| Slow but stable driving | Target speed and throttle limits in v5.2 YAML |
+
+During the race, no offline planning or smoothing process needs to remain active. Only one controller should publish steering/throttle commands. Keep safety checks enabled and use the video to verify collision-free performance.
+
+## Conclusion
+
+The available scripts and supplied data support the Track 3 offline-planning and trajectory-tracking workflow. Missing map-generation and final-optimization sources prevent a complete reconstruction from the original FBX. The repository package has not been independently rebuilt and tested on a clean machine.
+
+## Technical References
+
+- [Tutorial 3 — AutoDRIVE mapping and launch order](https://github.com/nabihandres/AUTODRIVE/blob/main/Tutorial%203%3A%20Simultaneous%20Localization%20and%20Maping.md)
+- [Tutorial 5 — Global path planning](https://github.com/VanegasMaykoll/AUTODRIVE/blob/main/Tutorial%205%3A%20Global%20Path%20Planning%20with%20the%20Base%20Repository.md)
+- [Reference PID controller](https://github.com/shirleyesquibel53/f1tenth_pid_controller)
