@@ -1,98 +1,115 @@
-# 6. Reproduction (Unity simulation only)
+# 6. Runbook — Track 3 PID v5.2
 
-Prerequisites: Ubuntu 22.04, ROS 2 Humble, the AutoDRIVE Track 3
-Unity simulator, the official `autodrive_f1tenth` ROS 2 bridge,
-Nav2 map server, and a Python environment with the libraries in
-[`requirements.txt`](../requirements.txt). The original workspace
-path is `~/autodrive_ws`; controller scripts use this path.
-Install the official bridge separately; its source package is
-not duplicated in this repository. Do not run on a physical vehicle.
+## Prerequisites
 
-Install the Python libraries in the project environment:
+- Ubuntu 22.04 and ROS 2 Humble.
+- AutoDRIVE Unity Track 3 simulator.
+- Official `autodrive_f1tenth` ROS 2 bridge installed in the workspace.
+- Python dependencies from the repository's `requirements.txt`.
 
-```bash
-python3 -m pip install -r requirements.txt
+The repository is expected at:
+
+```text
+~/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles
 ```
 
-ROS packages (`rclpy`, `tf2_ros`, Nav2, message definitions and
-the AutoDRIVE bridge) must be installed through ROS 2 / the
-official bridge package, not with pip. Confirm the bridge is
-available before starting:
-
-```bash
-source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/install/setup.bash
-ros2 pkg executables autodrive_f1tenth
-```
-
-Copy the final `scripts/`, `maps/`, `waypoints/`, `mapping/`,
-`path_planning/` and `path_smoothing/` directories into a
-compatible workspace at `~/autodrive_ws` (do not overwrite a
-working installation without backup). Start Unity, the ROS
-bridge, map server, static transform, then the map lifecycle and
-Path publisher. Use this environment in each ROS terminal:
+## 1. Install project data and build the PID package
 
 ```bash
 cd ~/autodrive_ws
+PROJECT=~/autodrive_ws/src/Final-Project-of-Autonomous-Vehicles
+
+mkdir -p maps waypoints
+cp -rn "$PROJECT/maps/." maps/
+cp -rn "$PROJECT/waypoints/." waypoints/
+
 source /opt/ros/humble/setup.bash
-source ~/autodrive_ws/venv/bin/activate
+colcon build --packages-select f1tenth_pid_controller
 source ~/autodrive_ws/install/setup.bash
-export ROS_DOMAIN_ID=10 ROS_LOCALHOST_ONLY=1
 ```
 
-## Optional offline map and trajectory processing
+If the package is not discovered, confirm that the repository is under `~/autodrive_ws/src` and that the package manifest exists at `controller/f1tenth_pid_controller/package.xml`.
 
-Run these from `~/autodrive_ws` after installing the Python
-libraries. They regenerate/check intermediate artifacts; the
-final corrected controller trajectory remains a supplied file.
+## 2. Start simulator, bridge and TF
+
+Start the AutoDRIVE Unity simulator. In a terminal with the ROS environment sourced, start the official bridge using the launch file installed by your bridge package.
+
+In another terminal:
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/autodrive_ws/install/setup.bash
+ros2 run f1tenth_pid_controller track3_tf_broadcaster
+```
+
+Check that `/tf` contains `map -> f1tenth_1` before starting the PID node:
+
+```bash
+ros2 run tf2_ros tf2_echo map f1tenth_1
+```
+
+## 3. Test 1 — 10 laps
+
+In a new terminal:
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/autodrive_ws/install/setup.bash
+ros2 launch f1tenth_pid_controller pid_control_launch.py \
+  params_file:=$PROJECT/controller/f1tenth_pid_controller/config/pid_track3_v5_2.yaml \
+  waypoints_csv_path:=$HOME/autodrive_ws/waypoints/Track3_FBX_Corrected_Velocity_Profile.csv \
+  max_laps:=10
+```
+
+The node logs each completed lap and best lap. After 10 laps it publishes zero throttle and steering commands.
+
+## 4. Test 2 — fastest single lap
+
+Reset the simulator to the same starting pose and use the same controller with a one-lap limit:
+
+```bash
+ros2 launch f1tenth_pid_controller pid_control_launch.py \
+  params_file:=$PROJECT/controller/f1tenth_pid_controller/config/pid_track3_v5_2.yaml \
+  waypoints_csv_path:=$HOME/autodrive_ws/waypoints/Track3_FBX_Corrected_Velocity_Profile.csv \
+  max_laps:=1
+```
+
+The controller stops after one completed lap. Record the lap time from the controller log and video. The one-lap mode is parameterized in code but must be run in the simulator to produce its own verified result.
+
+## 5. Record ROS bag
+
+Start before the controller in a separate terminal:
+
+```bash
+source /opt/ros/humble/setup.bash
+ros2 bag record -o ~/autodrive_ws/track3_test1 \
+  /tf /tf_static \
+  /autodrive/f1tenth_1/ips \
+  /autodrive/f1tenth_1/imu \
+  /autodrive/f1tenth_1/lidar \
+  /autodrive/f1tenth_1/steering_command \
+  /autodrive/f1tenth_1/throttle_command
+```
+
+Press Ctrl+C after the run. Keep `metadata.yaml` and the `.db3` file together when sharing the bag.
+
+## 6. Offline planning and smoothing
+
+Run from `~/autodrive_ws` after installing the Python requirements:
 
 ```bash
 python3 mapping/verify_planning_grid.py
 python3 path_planning/track3_fbx_dijkstra_full.py
 python3 path_smoothing/track3_fbx_smoothing.py
-# Reads the supplied Track3_FBX_Optimized_Loop.csv:
 python3 path_smoothing/track3_velocity_profile.py
 ```
 
-Separate terminals for the simulator:
+The velocity-profile script reads the supplied optimized loop. The final corrected controller CSV is retained as a supplied artifact.
 
-```bash
-# Official AutoDRIVE bridge (installed separately)
-ros2 launch autodrive_f1tenth simulator_bringup_headless.launch.py
-# Map server
-ros2 run nav2_map_server map_server --ros-args -p yaml_filename:=$HOME/autodrive_ws/maps/Track3_FBX_Map_candidate.yaml -p frame_id:=track3_map -p use_sim_time:=false
-# Lifecycle (configure only if unconfigured; activate only if inactive)
-ros2 lifecycle get /map_server
-ros2 lifecycle set /map_server configure
-ros2 lifecycle set /map_server activate
-# Static map transform
-ros2 run tf2_ros static_transform_publisher --x 0 --y -0.001 --z -0.007 --roll -0.031398 --pitch 0 --yaw 0 --frame-id track3_map --child-frame-id map
-# Path publisher for endurance ROS bag capture
-python3 -u scripts/track3_rosbag_path_publisher_v848.py
-```
+## Important
 
-Reset Unity to the original spawn before each test. Check that
-no previous controller or recorder is active and that the map
-and Path topic are ready. Run one test at a time in a controller
-terminal with the environment above. RViz may remain off for
-endurance. Start screen recording before motion.
-
-```bash
-export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-# Test 1: endurance with automatic ROS bag recording
-python3 -u scripts/run_track3_v848_10laps_stable.py
-```
-
-After resetting Unity to the original spawn:
-
-```bash
-# Test 2: fastest race, original V848 and timer
-set -o pipefail
-python3 -u scripts/track3_integrated_controller_v848.py 2>&1 | python3 -u scripts/track3_race_timer_v76.py v848 | tee "track3_v848_final_$(date +%Y%m%d_%H%M%S).log"
-```
-
-Do not start standalone acquisition or full-lap controllers
-concurrently. Preserve the original successful data before
-running another test. These instructions are based on the
-recorded project environment; clean-machine reproduction has
-not been independently tested.
+- Run only one controller instance at a time.
+- Reset the simulator to the same spawn before each test.
+- Confirm TF and the waypoint CSV are available before enabling motion.
+- This controller uses pose feedback and does not implement LiDAR collision avoidance. Collision-free completion must be confirmed visually/in simulator ground truth.
+- The original FBX-to-map generation source is still missing from this repository.
