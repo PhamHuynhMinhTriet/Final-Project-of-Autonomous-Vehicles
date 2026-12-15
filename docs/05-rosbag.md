@@ -2,7 +2,7 @@
 
 The successful endurance run recorded an SQLite3 bag for 759.442467556 s (96.0 MiB reported), containing 92,909 messages across 13 nonempty topics. The bag includes map, TF, static TF, Global Path, LiDAR, encoders, IMU, steering/throttle feedback, command copies, endurance events and ROS logs. Command-copy messages are distinct from actual actuator feedback. The event count is 13; this is a completeness check, not by itself proof of collision absence.
 
-Review `results/test1_endurance/rosbag_info.txt` and `rosbag_topic_counts.json`. The original bag database and metadata are to be supplied as `track3_test1_rosbag.zip` in GitHub Releases, together with checksums.
+Review `results/test1_endurance/rosbag_info.txt` and `rosbag_topic_counts.json`. The original ROS bag database (`.db3`) and its `metadata.yaml` are available in the shared Google Drive folder linked below. Download both files and keep the metadata alongside the bag when replaying it.
 
 After downloading and verifying the archive:
 
@@ -20,4 +20,4 @@ Do not replay the bag into the live driving ROS domain. The fastest-race test ha
 
 ## Download
 
-[Original ROS bag and SHA256 checksums](../../../releases/tag/final-submission)
+[Download ROS bag database (`.db3`) and metadata (`metadata.yaml`) from Google Drive](https://drive.google.com/drive/u/2/folders/1F7oqfcxfNYQXqNkDvdumoMUDKBw46IeZ)
